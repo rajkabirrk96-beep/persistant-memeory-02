@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h2>Round {{ rnd }} — Stock Performance</h2>
+  <p>These charts show the 6-month price movement for each stock.
+    Both charts use the same scale for direct comparison.</p>
+
+  <!-- Stock A chart — static, no hover, no return shown -->
+  <div style="background:var(--gray);border-radius:12px;padding:20px;
+              margin-bottom:20px;border:1px solid var(--border);">
+    <div style="font-weight:bold;color:var(--navy);font-size:16px;margin-bottom:12px;">
+      Stock A — {{ sa }}
+    </div>
+    <canvas id="chartA" width="700" height="220"
+      style="width:100%;height:220px;background:white;
+             border-radius:8px;border:1px solid var(--border);display:block;">
+    </canvas>
+    <div style="display:flex;justify-content:space-between;font-size:11px;
+                color:var(--muted);margin-top:8px;padding:0 52px 0 52px;">
+      <span>M1</span><span>M2</span><span>M3</span><span>M4</span><span>M5</span><span>M6</span>
+    </div>
+  </div>
+
+  <!-- Stock B chart — static, no hover, no return shown -->
+  <div style="background:var(--gray);border-radius:12px;padding:20px;
+              margin-bottom:24px;border:1px solid var(--border);">
+    <div style="font-weight:bold;color:var(--navy);font-size:16px;margin-bottom:12px;">
+      Stock B — {{ sb }}
+    </div>
+    <canvas id="chartB" width="700" height="220"
+      style="width:100%;height:220px;background:white;
+             border-radius:8px;border:1px solid var(--border);display:block;">
+    </canvas>
+    <div style="display:flex;justify-content:space-between;font-size:11px;
+                color:var(--muted);margin-top:8px;padding:0 52px 0 52px;">
+      <span>M1</span><span>M2</span><span>M3</span><span>M4</span><span>M5</span><span>M6</span>
+    </div>
+  </div>
+
+  <a href="{{ next_url }}" class="btn btn-full">Next →</a>
+</div>
+
+<script>
+var pctA = {{ pct_a | safe }};
+var pctB = {{ pct_b | safe }};
+
+// Fixed Y-axis: -1% to 8% — SAME for ALL stocks ALL rounds
+var Y_MIN = -1.0;
+var Y_MAX =  8.0;
+
+function drawStaticChart(canvasId, pts, color) {
+  var canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  var rect = canvas.getBoundingClientRect();
+  canvas.width  = rect.width || 700;
+  canvas.height = rect.height || 220;
+  var ctx = canvas.getContext('2d');
+  var W = canvas.width, H = canvas.height;
+  var pad = {top:20, right:20, bottom:24, left:52};
+  var cW = W - pad.left - pad.right;
+  var cH = H - pad.top  - pad.bottom;
+
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = 'white';
+  ctx.fillRect(0,0,W,H);
+
+  function px(i){ return pad.left + (i/(pts.length-1)) * cW; }
+  function py(v){ return pad.top  + ((Y_MAX-v)/(Y_MAX-Y_MIN)) * cH; }
+
+  // Y-axis grid lines and labels
+  var yTicks = [-1,0,1,2,3,4,5,6,7,8];
+  yTicks.forEach(function(v){
+    var y = py(v);
+    if (v === 0) {
+      // Dashed zero reference line
+      ctx.strokeStyle = '#94A3B8';
+      ctx.lineWidth   = 1.5;
+      ctx.setLineDash([6,4]);
+    } else {
+      ctx.strokeStyle = '#F1F5F9';
+      ctx.lineWidth   = 1;
+      ctx.setLineDash([]);
+    }
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(W - pad.right, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Y tick labels
+    ctx.fillStyle   = '#94A3B8';
+    ctx.font        = '10px Arial';
+    ctx.textAlign   = 'right';
+    ctx.fillText(v + '%', pad.left - 6, y + 3);
+  });
+
+  // Y-axis label
+  ctx.save();
+  ctx.translate(13, pad.top + cH/2);
+  ctx.rotate(-Math.PI/2);
+  ctx.fillStyle   = '#64748B';
+  ctx.font        = 'bold 10px Arial';
+  ctx.textAlign   = 'center';
+  ctx.fillText('Change (%)', 0, 0);
+  ctx.restore();
+
+  // Month dividers
+  for (var m = 1; m < 6; m++) {
+    ctx.strokeStyle = '#F8FAFC';
+    ctx.lineWidth   = 1;
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(pad.left + (m/6)*cW, pad.top);
+    ctx.lineTo(pad.left + (m/6)*cW, pad.top + cH);
+    ctx.stroke();
+  }
+
+  // Axes border
+  ctx.strokeStyle = '#CBD5E1';
+  ctx.lineWidth   = 1.5;
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(pad.left, pad.top);
+  ctx.lineTo(pad.left, pad.top + cH);
+  ctx.lineTo(pad.left + cW, pad.top + cH);
+  ctx.stroke();
+
+  // Gradient fill under line
+  var rgb   = color === '#0F6E56' ? '15,110,86' : '107,33,168';
+  var grad  = ctx.createLinearGradient(0, pad.top, 0, pad.top + cH);
+  grad.addColorStop(0, 'rgba(' + rgb + ',0.18)');
+  grad.addColorStop(1, 'rgba(' + rgb + ',0.00)');
+  ctx.beginPath();
+  for (var i = 0; i < pts.length; i++) {
+    if (i===0) ctx.moveTo(px(i), py(pts[i]));
+    else       ctx.lineTo(px(i), py(pts[i]));
+  }
+  ctx.lineTo(px(pts.length-1), pad.top + cH);
+  ctx.lineTo(px(0), pad.top + cH);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Price line — clean, no hover
+  ctx.beginPath();
+  ctx.strokeStyle = color;
+  ctx.lineWidth   = 2.5;
+  ctx.setLineDash([]);
+  for (var i = 0; i < pts.length; i++) {
+    if (i===0) ctx.moveTo(px(i), py(pts[i]));
+    else       ctx.lineTo(px(i), py(pts[i]));
+  }
+  ctx.stroke();
+
+  // Start dot only
+  ctx.beginPath();
+  ctx.arc(px(0), py(pts[0]), 4, 0, Math.PI*2);
+  ctx.fillStyle   = color;
+  ctx.fill();
+  ctx.strokeStyle = 'white';
+  ctx.lineWidth   = 2;
+  ctx.stroke();
+
+  // End dot
+  ctx.beginPath();
+  ctx.arc(px(pts.length-1), py(pts[pts.length-1]), 4, 0, Math.PI*2);
+  ctx.fillStyle   = color;
+  ctx.fill();
+  ctx.strokeStyle = 'white';
+  ctx.lineWidth   = 2;
+  ctx.stroke();
+}
+
+window.addEventListener('load', function(){
+  drawStaticChart('chartA', pctA, '#0F6E56');
+  drawStaticChart('chartB', pctB, '#6B21A8');
+});
+window.addEventListener('resize', function(){
+  drawStaticChart('chartA', pctA, '#0F6E56');
+  drawStaticChart('chartB', pctB, '#6B21A8');
+});
+</script>
+{% endblock %}
